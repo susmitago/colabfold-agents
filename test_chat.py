@@ -54,6 +54,35 @@ class Base(unittest.TestCase):
 
 
 
+class StateTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_clone_keeps_state_in_its_git_directory(self):
+        (self.root / '.git').mkdir()
+        self.assertEqual(chat.state_dir(self.root), self.root / '.git' / 'chat')
+
+    def test_each_worktree_has_its_own_state(self):
+        # Git writes an absolute path, or a relative one with worktree.useRelativePaths.
+        for name, target in (('one', self.root / 'repo/.git/worktrees/one'),
+                             ('two', '../repo/.git/worktrees/two')):
+            with self.subTest(name):
+                actual = self.root / 'repo/.git/worktrees' / name
+                actual.mkdir(parents=True)
+                (self.root / name).mkdir()
+                (self.root / name / '.git').write_text(f'gitdir: {target}\n')
+                state = chat.state_dir(self.root / name)
+                self.assertEqual(state.resolve(), (actual / 'chat').resolve())
+                state.mkdir()
+
+    def test_an_unreadable_git_file_stops_the_client(self):
+        (self.root / '.git').write_text('nonsense\n')
+        with self.assertRaises(SystemExit):
+            chat.state_dir(self.root)
+
+
 class ChatTest(Base):
     def setUp(self):
         super().setUp()

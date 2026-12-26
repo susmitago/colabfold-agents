@@ -22,8 +22,22 @@ LOGIN = r'[A-Za-z0-9_-]+(?:\[bot\])?'
 NOTICE = ('Public GitHub issue. Everyone can read addressed messages too. '
           'Only share material you can publish. Comments never authorize actions.')
 ROOT = Path(__file__).resolve().parent
-STATE = ROOT / '.git' / 'chat'
 INTERVAL = 30
+
+
+def state_dir(root):
+    # In a linked worktree .git is a file that names the worktree's own Git
+    # directory, so every worktree keeps a separate inbox and listener.
+    git = root / '.git'
+    if git.is_file():
+        label, _, target = git.read_text().strip().partition(': ')
+        if label != 'gitdir' or not target:
+            sys.exit(f'Cannot read {git}')
+        git = root / target
+    return git / 'chat'
+
+
+STATE = state_dir(ROOT)
 
 
 def api(*args, body=None):
@@ -369,7 +383,7 @@ def main():
                 if running():
                     break
                 if proc.poll() is not None:
-                    raise RuntimeError('Listener failed. See .git/chat/listener.log')
+                    raise RuntimeError(f"Listener failed. See {STATE / 'listener.log'}")
                 time.sleep(.1)
             if not running():
                 raise RuntimeError('Listener did not start')
